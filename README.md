@@ -1,167 +1,307 @@
-# RoHitFi — Backend Setup Guide
+<div align="center">
 
-A modular-monolith Spring Boot backend for a BFSI (digital banking) portfolio project.
-One deployable app, two databases: **Neon PostgreSQL** for relational/financial data,
-**MongoDB Atlas** for audit logs / notifications / flexible documents.
+# 🏦 RoHitFi — Digital Banking Core API (Backend)
 
-This skeleton is already built for you. Follow the steps below in order.
+**Enterprise-grade Modular Monolith BFSI Banking Backend built with Spring Boot 3, Java 17, PostgreSQL (Neon), MongoDB Atlas, JWT Security, and Flyway.**
+
+[![Live API](https://img.shields.io/badge/Live%20API-Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://rohitfi-backend.onrender.com/)
+[![Frontend App](https://img.shields.io/badge/Live%20App-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rohitfi.vercel.app/)
+[![Swagger Docs](https://img.shields.io/badge/API%20Docs-Swagger%20UI-85EA2D?style=for-the-badge&logo=swagger&logoColor=black)](https://rohitfi-backend.onrender.com/swagger-ui.html)
+[![Health Check](https://img.shields.io/badge/Status-Health%20API-22C55E?style=for-the-badge&logo=spring&logoColor=white)](https://rohitfi-backend.onrender.com/api/health)
+
+<br/>
+
+![Java](https://img.shields.io/badge/Java-17-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.4-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring%20Security-JWT%20%2B%20RBAC-6DB33F?style=flat-square&logo=springsecurity&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon%20Cloud-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Flyway](https://img.shields.io/badge/Flyway-Migrations-CC0200?style=flat-square&logo=flyway&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Maven](https://img.shields.io/badge/Maven-3.9-C71A36?style=flat-square&logo=apachemaven&logoColor=white)
+![Bucket4j](https://img.shields.io/badge/Bucket4j-Rate%20Limiting-0EA5E9?style=flat-square)
+![OpenAPI](https://img.shields.io/badge/OpenAPI-Springdoc%202.6-85EA2D?style=flat-square&logo=openapiinitiative&logoColor=black)
+
+</div>
 
 ---
 
-## 0. What's already in this folder
+## 📌 Overview
 
+**RoHitFi Backend** is the core REST API for **RoHitFi**, a full-stack digital banking (BFSI) platform engineered as a **Modular Monolith** with **polyglot persistence**. It separates transactional financial ledgers into **PostgreSQL (Neon)** for strict ACID compliance and relational integrity, while storing flexible KYC compliance documents and append-only system audit logs in **MongoDB Atlas**.
+
+> **Live Deployments**
+> - **Backend API:** [https://rohitfi-backend.onrender.com/](https://rohitfi-backend.onrender.com/)
+> - **Swagger UI:** [https://rohitfi-backend.onrender.com/swagger-ui.html](https://rohitfi-backend.onrender.com/swagger-ui.html)
+> - **OpenAPI Spec:** [https://rohitfi-backend.onrender.com/v3/api-docs](https://rohitfi-backend.onrender.com/v3/api-docs)
+> - **Health Check:** [https://rohitfi-backend.onrender.com/api/health](https://rohitfi-backend.onrender.com/api/health)
+> - **Keep-Alive Ping:** [https://rohitfi-backend.onrender.com/ping](https://rohitfi-backend.onrender.com/ping)
+> - **Frontend App:** [https://rohitfi.vercel.app/](https://rohitfi.vercel.app/)
+
+---
+
+## ✨ Key Features
+
+- **🔐 Authentication & Authorization:** Stateless JWT authentication (`jjwt 0.12.5`), BCrypt password hashing, and Role-Based Access Control (`ROLE_CUSTOMER`, `ROLE_MANAGER`).
+- **👤 Customer Profile & Onboarding:** Profile management with personal details, PAN, Aadhaar last-4 masking, and address storage.
+- **🪪 KYC Compliance Workflow:** Customers submit KYC documents stored in MongoDB Atlas; managers review the pending queue and approve or reject submissions with remarks and email notifications.
+- **💳 Bank Accounts:** Open savings/current accounts (enforced after `VERIFIED` KYC), auto-generated unique 12-digit account numbers and IFSC codes (`ROHT000xxxx`).
+- **💸 Fund Transfers & Ledger:** ACID `@Transactional` debit/credit transfers between accounts, atomic balance updates, full account statement history, and **Idempotency-Key** protection against duplicate charges.
+- **💳 Virtual Debit & Credit Cards:** Issue cards with BCrypt-hashed card numbers, masked display (`XXXX-XXXX-XXXX-1234`), credit limit assignment, and instant active/blocked toggle.
+- **🏠 Loans & Automated EMI Batch Engine:** Apply for Home, Vehicle, Education, or Personal loans with rule-based interest rates and EMI calculation. Managers can queue, approve, reject, or disburse loans (generating full EMI schedules). Overnight `@Scheduled` batch job (`0 0 1 * * *`) auto-deducts due EMIs using `Propagation.REQUIRES_NEW` isolation and supports manual triggering.
+- **📈 Investments (Stocks & Mutual Funds):** Seeded market catalog (stocks & mutual funds), buy/sell execution debited/credited directly against bank accounts, order tracking, and live portfolio P&L summary.
+- **👔 Manager Operations Console:** Dedicated `/api/manager/**` APIs for dashboard statistics, pending KYC review, loan approval/disbursement queue, and on-demand EMI batch execution.
+- **📧 Async Email Notifications:** Non-blocking `@Async` transactional emails powered by **Brevo** (welcome on registration, transfer receipts, KYC & loan decision emails, loan disbursement, and investment trade receipts).
+- **🛡️ Rate Limiting & Observability:** Per-IP token bucket rate limiting via **Bucket4j** (120 requests/minute), clean one-line HTTP request logging (`RequestLoggingFilter`), structured `@Slf4j` business logs, and **Spring Boot Actuator** (`/actuator/health`, `/actuator/metrics`, `/actuator/info`).
+- **🗃️ Versioned Schema Migrations:** **Flyway** migrations for PostgreSQL (`V1`–`V3`).
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    Client["RoHitFi Frontend<br/>(React + Vite on Vercel)"]
+    API["Spring Boot 3.3.4<br/>Modular Monolith (Render)"]
+    PG[("Neon PostgreSQL<br/>(ACID Ledger + Flyway)")]
+    Mongo[("MongoDB Atlas<br/>(KYC Docs & Audit Logs)")]
+    Brevo["Brevo Email API<br/>(@Async Notifications)"]
+
+    Client -- "HTTPS + JWT Bearer<br/>+ Idempotency-Key" --> API
+    API -- "Spring Data JPA" --> PG
+    API -- "Spring Data MongoDB" --> Mongo
+    API -- "Async HTTP/SMTP" --> Brevo
 ```
+
+### Why Modular Monolith?
+- **No distributed transaction overhead** (no 2PC/Saga complexity for core ledger debits and credits).
+- **Zero inter-service latency** with clean domain boundaries (`auth`, `customer`, `kyc`, `account`, `transaction`, `card`, `loan`, `investment`, `manager`, `notification`, `audit`).
+- **Microservice-ready** packaging for future extraction if scale requires it.
+
+---
+
+## 🛠️ Technology Stack
+
+| Category | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Language** | ![Java](https://img.shields.io/badge/Java_17-ED8B00?style=flat-square&logo=openjdk&logoColor=white) | Core runtime |
+| **Framework** | ![Spring Boot](https://img.shields.io/badge/Spring_Boot_3.3.4-6DB33F?style=flat-square&logo=springboot&logoColor=white) | Web MVC, Validation, Actuator, Mail, Scheduling |
+| **Security** | ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-0.12.5-000000?style=flat-square&logo=jsonwebtokens&logoColor=white) | Stateless auth, BCrypt, RBAC |
+| **SQL Database** | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_(Neon)-4169E1?style=flat-square&logo=postgresql&logoColor=white) | Accounts, transactions, cards, loans, EMIs, investments, idempotency keys |
+| **NoSQL Database** | ![MongoDB](https://img.shields.io/badge/MongoDB_Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white) | KYC documents & immutable audit logs |
+| **DB Migrations** | ![Flyway](https://img.shields.io/badge/Flyway-CC0200?style=flat-square&logo=flyway&logoColor=white) | Versioned PostgreSQL migrations (`V1`–`V3`) |
+| **Rate Limiting** | ![Bucket4j](https://img.shields.io/badge/Bucket4j_8.10.1-0EA5E9?style=flat-square) | Token bucket rate limiter (120 req/min/IP) |
+| **API Docs** | ![Swagger](https://img.shields.io/badge/Springdoc_OpenAPI_2.6-85EA2D?style=flat-square&logo=swagger&logoColor=black) | Interactive Swagger UI & OpenAPI JSON |
+| **Email** | ![Brevo](https://img.shields.io/badge/Brevo_API-0B996E?style=flat-square) | Async transactional email notifications |
+| **Build & Container** | ![Maven](https://img.shields.io/badge/Maven-C71A36?style=flat-square&logo=apachemaven&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white) | Multi-stage Docker build on Eclipse Temurin 17 |
+| **Hosting** | ![Render](https://img.shields.io/badge/Render-46E3B7?style=flat-square&logo=render&logoColor=white) | Production cloud deployment |
+
+---
+
+## 🔐 Authentication & Security Model
+
+1. **JWT Flow:**
+   - Register (`POST /api/auth/register`) or Login (`POST /api/auth/login`) returns a signed JWT containing the user's `mobile`, `role`, and `userId`.
+   - Default expiration: `86400000 ms` (24 hours).
+   - Clients send `Authorization: Bearer <token>` on every protected request.
+2. **Filter Chain (`SecurityConfig`):**
+   - `JwtAuthFilter` validates signatures and expiration, populating `SecurityContextHolder`. Invalid tokens return `401 Unauthorized` with `WWW-Authenticate: Bearer error="invalid_token"`.
+   - `RequestLoggingFilter` runs immediately after `JwtAuthFilter` and logs a single clean line per API request:
+     ```text
+     POST /api/transactions/transfer | user=9876543210 (ROLE_CUSTOMER) | status=200 | 145ms
+     ```
+     (Skips `OPTIONS`, `/actuator/**`, `/swagger-ui/**`, and `/v3/api-docs/**`.)
+3. **Access Rules:**
+   - **Public:** `/`, `/ping`, `/api/health`, `/api/auth/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/actuator/**`
+   - **Manager Only (`ROLE_MANAGER`):** `/api/manager/**`
+   - **Authenticated (Any Role):** All other `/api/**` routes
+4. **Defense in Depth:**
+   - **CSRF disabled** (stateless JWT API).
+   - **CORS** configured with `allowedOriginPatterns("*")`, credentials enabled, and `Idempotency-Key` explicitly allowed.
+   - **Rate Limiting** via `RateLimitInterceptor` + Bucket4j: **120 requests/minute per IP** on `/api/**`.
+   - **Password & Card Hashing** via `BCryptPasswordEncoder`.
+   - **Idempotent Transfers** via `Idempotency-Key` header persisted in PostgreSQL `idempotency_keys`.
+
+---
+
+## 📡 API Endpoints Reference
+
+### System & Health
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Public | HTML landing page |
+| `GET` | `/ping` | Public | Plain-text keep-alive (`RoHitFi backend is awake.`) |
+| `GET` | `/api/health` | Public | JSON service health check |
+| `GET` | `/actuator/health` | Public | Spring Boot Actuator health details |
+| `GET` | `/actuator/metrics/{name}` | Public | JVM & system metrics |
+
+### Auth (`/api/auth`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new customer & send welcome email |
+| `POST` | `/api/auth/login` | Public | Authenticate & receive JWT |
+
+### Customer (`/api/customers`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/customers/profile` | JWT | Create or update customer profile |
+| `GET` | `/api/customers/me` | JWT | Fetch current customer profile |
+
+### KYC (`/api/kyc` & `/api/manager/kyc`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/kyc` | JWT | Submit KYC document to MongoDB |
+| `GET` | `/api/kyc/me` | JWT | Get current customer's KYC status |
+| `PUT` | `/api/kyc/{id}/verify` | JWT (`ROLE_MANAGER`) | Verify or reject KYC submission |
+| `GET` | `/api/manager/kyc/pending` | `ROLE_MANAGER` | List pending KYC submissions |
+
+### Accounts (`/api/accounts`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/accounts` | JWT | Open a new account (requires `VERIFIED` KYC) |
+| `GET` | `/api/accounts/my` | JWT | List logged-in customer's accounts |
+| `GET` | `/api/accounts/{accountNo}` | JWT | Fetch account by 12-digit account number |
+
+### Transactions (`/api/transactions`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/transactions/transfer` | JWT | Fund transfer (supports `Idempotency-Key` header) |
+| `GET` | `/api/transactions/{accountNo}/statement` | JWT | Fetch transaction statement |
+
+### Cards (`/api/cards`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/cards/issue` | JWT | Issue virtual Debit or Credit card |
+| `GET` | `/api/cards/my` | JWT | List customer's masked cards |
+| `PUT` | `/api/cards/{cardId}/toggle-block` | JWT | Block or unblock a card |
+
+### Loans (`/api/loans` & `/api/manager/loans`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/loans/apply` | JWT | Apply for a loan |
+| `GET` | `/api/loans/my` | JWT | List customer's loans |
+| `GET` | `/api/loans/{loanId}/schedule` | JWT | View loan EMI schedule |
+| `GET` | `/api/manager/loans/queue` | `ROLE_MANAGER` | View loans pending review |
+| `PUT` | `/api/manager/loans/{loanId}/approve` | `ROLE_MANAGER` | Approve a pending loan |
+| `PUT` | `/api/manager/loans/{loanId}/disburse` | `ROLE_MANAGER` | Disburse loan & generate EMI schedule |
+| `PUT` | `/api/manager/loans/{loanId}/reject` | `ROLE_MANAGER` | Reject a loan with remark |
+
+### Investments (`/api/investments`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/investments/stocks` | JWT | List available stocks |
+| `GET` | `/api/investments/mutual-funds` | JWT | List available mutual funds |
+| `POST` | `/api/investments/buy` | JWT | Buy stock or mutual fund units |
+| `POST` | `/api/investments/sell` | JWT | Sell held stock or mutual fund units |
+| `GET` | `/api/investments/portfolio` | JWT | Portfolio summary with P&L |
+
+### Manager Operations (`/api/manager`)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/manager/dashboard/stats` | `ROLE_MANAGER` | System-wide dashboard stats |
+| `POST` | `/api/manager/batch/run-emi-processing` | `ROLE_MANAGER` | Manually trigger daily EMI batch job |
+
+---
+
+## 🗄️ Database & Migrations
+
+### Polyglot Persistence
+- **PostgreSQL (Neon):** `users`, `customers`, `accounts`, `transactions`, `cards`, `loans`, `loan_emis`, `stocks`, `mutual_funds`, `investment_holdings`, `investment_orders`, `idempotency_keys`.
+- **MongoDB Atlas:** `kyc_documents`, `audit_logs`.
+
+### Flyway Migrations (`src/main/resources/db/migration/`)
+- `V1__add_loan_manager_audit_fields.sql`
+- `V2__add_loan_optimistic_lock_version.sql`
+- `V3__allow_loan_and_emi_transaction_modes.sql`
+
+> Note: `spring.jpa.hibernate.ddl-auto` is set to `none` to keep schema changes strictly controlled.
+
+---
+
+## 📁 Project Structure
+
+```text
 rohitfi-backend/
+├── Dockerfile
 ├── pom.xml
-├── .gitignore
-├── README.md
+├── ARCHITECTURE_REVISION.md
 └── src/main/
     ├── java/com/rohitfi/
-    │   ├── RohitFiApplication.java        ← main class
-    │   ├── config/                        ← security, OpenAPI, health check
-    │   ├── common/
-    │   │   ├── entity/                    ← shared base entity (createdAt etc.)
-    │   │   ├── exception/                 ← global exception handler goes here
-    │   │   ├── dto/                       ← shared DTOs (ApiError, PageResponse)
-    │   │   └── util/                      ← JWT helper, ref-no generator, etc.
-    │   └── <module>/                      ← one folder per business module:
-    │       ├── controller/                  auth, customer, kyc, account,
-    │       ├── service/                     transaction, payment, upi, card,
-    │       ├── repository/                  loan, investment, manager,
-    │       ├── entity/                      notification, audit
-    │       └── dto/
+    │   ├── RohitFiApplication.java
+    │   ├── config/          # SecurityConfig, JwtAuthFilter, RequestLoggingFilter, HealthController, SwaggerConfig, WebMvcConfig
+    │   ├── common/          # JwtUtil, RateLimitingService, IdempotencyService, GlobalExceptionHandler, ApiError
+    │   ├── auth/            # Registration & login
+    │   ├── customer/        # Customer profile management
+    │   ├── kyc/             # KYC submission & ManagerKycController (MongoDB)
+    │   ├── account/         # Bank account creation & lookup
+    │   ├── transaction/     # Transfers & account statements
+    │   ├── card/            # Debit/credit card issuance & toggle
+    │   ├── loan/            # Loans, ManagerLoanController & EmiBatchService
+    │   ├── investment/      # Stocks, mutual funds, buy/sell & portfolio
+    │   ├── manager/         # ManagerDashboardController & BatchController
+    │   ├── notification/    # Async Brevo EmailService
+    │   ├── audit/           # AuditLog document & repository (MongoDB)
+    │   ├── payment/         # Package reserved for future module
+    │   └── upi/             # Package reserved for future module
     └── resources/
-        ├── application.yml                ← reads DB_URL / MONGO_URI / JWT_SECRET from env
-        └── application-local.yml.example  ← copy → application-local.yml for local secrets
+        ├── application.yml
+        └── db/migration/    # Flyway SQL migrations (V1–V3)
 ```
-
-Every layer folder has a `package-info.java` so Git tracks the empty package —
-that's normal, you'll fill these in module by module.
 
 ---
 
-## 1. Create the GitHub repos
+## ⚙️ Environment Variables
 
-You'll want two repos: one for this backend, one for the React frontend later.
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `DB_URL` | ✅ | — | Neon PostgreSQL JDBC URL (`jdbc:postgresql://...`) |
+| `DB_USER` | ✅ | — | PostgreSQL username |
+| `DB_PASS` | ✅ | — | PostgreSQL password |
+| `MONGO_URI` | ✅ | — | MongoDB Atlas connection URI |
+| `JWT_SECRET` | ✅ | — | Secret key (32+ chars) for signing JWTs |
+| `PORT` | ❌ | `8080` | HTTP server port |
+| `ADMIN_PASS` | ❌ | `admin123` | Spring Security basic user password |
+| `BREVO_API_KEY` | ❌ | `""` | Brevo API key for transactional emails |
+| `BREVO_SENDER_EMAIL` | ❌ | configured default | Verified sender email address in Brevo |
 
-1. Go to https://github.com/new
-2. Repo name: `rohitfi-backend` → Private (recommended while it's WIP) → **do not**
-   initialize with a README/.gitignore (you already have both here) → Create.
-3. Repeat with `rohitfi-frontend` for later — you can leave that one empty for now.
-4. Back in this folder, push the skeleton:
+---
 
+## 🚀 Local Setup
+
+### Option 1: Maven
 ```bash
+git clone https://github.com/rohitkadu/rohitfi-backend.git
 cd rohitfi-backend
-git init
-git add .
-git commit -m "chore: initial modular-monolith project skeleton"
-git branch -M main
-git remote add origin https://github.com/<your-username>/rohitfi-backend.git
-git push -u origin main
+
+# Set environment variables (or create src/main/resources/application-local.yml and use -Dspring.profiles.active=local)
+mvn spring-boot:run
 ```
+Verify: `GET http://localhost:8080/api/health` → `{"status":"UP","service":"RoHitFi Backend"}`
 
----
-
-## 2. Set up Neon (PostgreSQL)
-
-1. Go to https://neon.tech and sign up / log in (GitHub login is fastest).
-2. **Create a project** → name it `rohitfi` → pick a region close to you (e.g. Mumbai/Singapore) → PostgreSQL version 16 is fine.
-3. Neon creates a default database (usually named `neondb`) and a default role automatically.
-4. On the project dashboard, click **Connect** → copy the **connection string**. It looks like:
-   ```
-   postgresql://<user>:<password>@<host>/<dbname>?sslmode=require
-   ```
-5. You'll split this into three pieces for Spring:
-   - `DB_URL` → `jdbc:postgresql://<host>/<dbname>?sslmode=require` (note the `jdbc:` prefix!)
-   - `DB_USERNAME` → `<user>`
-   - `DB_PASSWORD` → `<password>`
-6. Neon free tier auto-suspends idle databases — the first request after idle takes a
-   couple of extra seconds to wake up. Normal, not a bug.
-
----
-
-## 3. Set up MongoDB Atlas
-
-1. Go to https://www.mongodb.com/cloud/atlas/register and sign up / log in.
-2. **Build a Database** → choose the **free M0 cluster** → pick a cloud provider/region
-   close to you → name the cluster (e.g. `rohitfi-cluster`) → Create.
-3. **Database Access** (left sidebar) → Add New Database User → username/password
-   (autogenerate a strong password and save it) → built-in role `Read and write to any database`.
-4. **Network Access** (left sidebar) → Add IP Address:
-   - For local development, "Allow access from anywhere" (`0.0.0.0/0`) is the easiest
-     option while you're learning — tighten this later.
-5. Go back to the cluster → **Connect** → "Drivers" → copy the connection string:
-   ```
-   mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
-   ```
-6. Add a database name to it (Mongo creates it on first write): change it to
-   ```
-   mongodb+srv://<user>:<password>@<cluster>.mongodb.net/rohitfi?retryWrites=true&w=majority
-   ```
-   → this is your `MONGO_URI`.
-
----
-
-## 4. Import into Spring Tool Suite
-
-1. Open STS → **File → Import → Maven → Existing Maven Projects**.
-2. Browse to the `rohitfi-backend` folder → Finish. STS will download all dependencies
-   from `pom.xml` (first time takes a few minutes).
-3. Once imported, right-click the project → **Maven → Update Project** if you see red
-   error markers.
-4. Confirm the JDK: right-click project → Properties → Java Build Path → Libraries →
-   make sure it's using **JDK 21** (you already have this installed).
-
----
-
-## 5. Configure your secrets
-
-Pick **one** of these two options:
-
-**Option A — application-local.yml (recommended, easiest in STS)**
+### Option 2: Docker
 ```bash
-cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
+docker build -t rohitfi-backend .
+docker run -p 8080:8080 \
+  -e DB_URL="jdbc:postgresql://..." \
+  -e DB_USER="..." \
+  -e DB_PASS="..." \
+  -e MONGO_URI="mongodb+srv://..." \
+  -e JWT_SECRET="your-32-char-secret" \
+  rohitfi-backend
 ```
-Fill in the real Neon and Atlas values in that file (it's git-ignored, safe to edit).
-Then, in STS: right-click `RohitFiApplication.java` → **Run As → Run Configurations** →
-Arguments tab → VM arguments:
-```
--Dspring.profiles.active=local
-```
-
-**Option B — environment variables**
-Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MONGO_URI`, `JWT_SECRET` as OS/IDE
-environment variables and run with the default profile.
-
-Either way, `JWT_SECRET` should be a random string of 32+ characters — you'll use it
-once we build the JWT auth module. For now any placeholder string works.
 
 ---
 
-## 6. Run it
+## 📄 License
 
-Right-click `RohitFiApplication.java` → **Run As → Spring Boot App** (or plain Java
-Application). Once it's up:
-
-```
-GET http://localhost:8080/api/health
-```
-should return:
-```json
-{"status": "UP", "service": "RoHitFi Backend"}
-```
-
-If you see connection errors, it's almost always one of: wrong Neon host string
-missing `jdbc:` prefix, Atlas IP not whitelisted, or a typo in the password.
+This project is licensed under the [LICENSE](LICENSE) file in this repository.
 
 ---
 
-## 7. What's next
+<div align="center">
 
-Once this boots cleanly against both databases, we build module by module in the order
-from the blueprint:
+**Built with ☕ Java & Spring Boot — RoHitFi Digital Banking Platform**
 
-`auth → customer → kyc → account → transaction → payment/upi/card → loan → manager → investment`
+<sub>Keywords: Spring Boot banking backend, BFSI modular monolith, Java 17 REST API, Neon PostgreSQL, MongoDB Atlas, JWT RBAC authentication, Flyway migrations, Bucket4j rate limiting, Idempotent fund transfers, Digital banking portfolio project</sub>
 
-Each module gets: entity → repository → DTO → service → controller, tested with
-Postman/Swagger (`/swagger-ui.html`) before moving to the next one.
+</div>
