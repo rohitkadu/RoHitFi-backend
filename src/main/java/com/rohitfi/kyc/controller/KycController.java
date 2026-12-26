@@ -3,6 +3,8 @@ package com.rohitfi.kyc.controller;
 import com.rohitfi.kyc.dto.KycResponse;
 import com.rohitfi.kyc.dto.KycSubmitRequest;
 import com.rohitfi.kyc.service.KycService;
+import com.rohitfi.auth.repository.UserRepository;
+import com.rohitfi.common.exception.ResourceNotFoundException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +24,7 @@ import java.security.Principal;
 public class KycController {
 
     private final KycService kycService;
+    private final UserRepository userRepository;
 
     @PostMapping
     @Operation(summary = "Submit KYC documents for verification")
@@ -45,9 +48,11 @@ public class KycController {
     public ResponseEntity<KycResponse> verifyKyc(
             @PathVariable String id,
             @RequestParam boolean approved,
-            @RequestParam(required = false, defaultValue = "Approved") String remark) {
-        
-        // For portfolio demo, passing managerId = 99L
-        return ResponseEntity.ok(kycService.verifyKyc(id, approved, remark, 99L));
+            @RequestParam(required = false, defaultValue = "Approved") String remark,
+            Principal principal) {
+        Long managerId = userRepository.findByMobile(principal.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Manager not found"))
+                .getId();
+        return ResponseEntity.ok(kycService.verifyKyc(id, approved, remark, managerId));
     }
 }

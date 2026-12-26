@@ -19,8 +19,6 @@ public class KycDocument {
     @Indexed(unique = true)
     private Long customerId; // Link back to PostgreSQL Customer ID
 
-    private String pan; // Fetched from SQL profile during creation
-
     private String documentType; // "PAN" or "AADHAAR"
     
     private String maskedDocumentNo; // e.g. "[Aadhaar Redacted]" or last 4 digits

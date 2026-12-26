@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 public class KycResponse {
     private String id;
     private Long customerId;
+    private String customerName;
     private String documentType;
     private String maskedDocumentNo;
     private String documentUrl;
