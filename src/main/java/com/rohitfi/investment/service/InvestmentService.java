@@ -15,8 +15,11 @@ import com.rohitfi.investment.repository.*;
 import com.rohitfi.notification.service.EmailService;
 import com.rohitfi.transaction.entity.Transaction;
 import com.rohitfi.transaction.repository.TransactionRepository;
+import com.rohitfi.kyc.document.KycDocument;
+import com.rohitfi.kyc.repository.KycRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InvestmentService {
@@ -41,6 +45,7 @@ public class InvestmentService {
     private final TransactionRepository transactionRepository;
     private final AuditLogRepository auditLogRepository;
     private final EmailService emailService;
+    private final KycRepository kycRepository;
 
     @PostConstruct
     public void seedMarketData() {
@@ -72,12 +77,14 @@ public class InvestmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Customer customer = customerRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer profile not found"));
+        requireVerifiedKyc(customer.getId());
         Account account = accountRepository.findById(request.getSourceAccountId())
                 .orElseThrow(() -> new ResourceNotFoundException("Source account not found"));
 
         if (!account.getCustomerId().equals(customer.getId())) {
             throw new RuntimeException("Unauthorized: Account does not belong to you");
         }
+        requireActiveAccount(account);
 
         BigDecimal unitPrice;
         String assetName;
@@ -136,6 +143,7 @@ public class InvestmentService {
         holding.setTotalInvestedAmount(newInvested);
         holding.setAvgBuyPrice(newAvgPrice);
         InvestmentHolding savedHolding = holdingRepository.save(holding);
+        log.info("Investment BUY user={} asset={} qty={} total={}", mobile, assetName, request.getQuantity(), totalCost);
 
         orderRepository.save(InvestmentOrder.builder()
                 .customerId(customer.getId())
@@ -173,12 +181,14 @@ public class InvestmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Customer customer = customerRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer profile not found"));
+        requireVerifiedKyc(customer.getId());
         Account account = accountRepository.findById(request.getDestinationAccountId())
                 .orElseThrow(() -> new ResourceNotFoundException("Destination account not found"));
 
         if (!account.getCustomerId().equals(customer.getId())) {
             throw new RuntimeException("Unauthorized: Account does not belong to you");
         }
+        requireActiveAccount(account);
 
         InvestmentHolding holding = holdingRepository.findByCustomerIdAndAssetTypeAndAssetId(
                 customer.getId(), request.getAssetType(), request.getAssetId())
@@ -214,6 +224,7 @@ public class InvestmentService {
                 .status(Transaction.TxnStatus.SUCCESS)
                 .build();
         transactionRepository.save(creditTxn);
+        log.info("Investment SELL user={} asset={} qty={} proceeds={}", mobile, holding.getAssetName(), request.getQuantity(), saleProceeds);
 
         int remainingQty = holding.getQuantity() - request.getQuantity();
         if (remainingQty == 0) {
@@ -325,5 +336,19 @@ public class InvestmentService {
                 .currentTotalValue(currentVal)
                 .unrealizedProfitLoss(currentVal.subtract(h.getTotalInvestedAmount()))
                 .build();
+    }
+
+    private void requireVerifiedKyc(Long customerId) {
+        KycDocument kyc = kycRepository.findByCustomerId(customerId)
+                .orElseThrow(() -> new IllegalStateException("KYC verification is required to trade"));
+        if (kyc.getStatus() != KycDocument.KycStatus.VERIFIED) {
+            throw new IllegalStateException("Investment trades require verified KYC");
+        }
+    }
+
+    private void requireActiveAccount(Account account) {
+        if (account.getStatus() != Account.AccountStatus.ACTIVE) {
+            throw new IllegalStateException("Investment trades require an active account");
+        }
     }
 }

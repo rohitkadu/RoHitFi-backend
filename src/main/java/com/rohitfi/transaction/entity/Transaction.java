@@ -56,7 +56,7 @@ public class Transaction {
         CREDIT, DEBIT
     }
     public enum TxnMode {
-        FUND_TRANSFER, UPI, CARD, NEFT, RTGS
+        FUND_TRANSFER, UPI, CARD, NEFT, RTGS, LOAN_DISBURSEMENT, EMI_REPAYMENT
     }
     public enum TxnStatus {
         SUCCESS, FAILED, PENDING

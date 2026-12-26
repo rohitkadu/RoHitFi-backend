@@ -12,6 +12,7 @@ import com.rohitfi.customer.repository.CustomerRepository;
 import com.rohitfi.kyc.document.KycDocument;
 import com.rohitfi.kyc.repository.KycRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AccountService {
@@ -58,6 +60,7 @@ public class AccountService {
                 .build();
 
         Account saved = accountRepository.save(account);
+        log.info("Opened account accountNo={} type={} user={}", saved.getAccountNo(), saved.getType(), mobile);
         return mapToResponse(saved);
     }
 
@@ -74,9 +77,16 @@ public class AccountService {
                 .toList();
     }
 
-    public AccountResponse getAccountByNo(String accountNo) {
+    public AccountResponse getAccountByNo(String accountNo, String mobile) {
         Account account = accountRepository.findByAccountNo(accountNo)
                 .orElseThrow(() -> new ResourceNotFoundException("Account number not found"));
+        User user = userRepository.findByMobile(mobile)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        Customer customer = customerRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Customer profile not found"));
+        if (!account.getCustomerId().equals(customer.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Account does not belong to you");
+        }
         return mapToResponse(account);
     }
 

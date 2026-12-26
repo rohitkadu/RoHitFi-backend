@@ -55,7 +55,7 @@ public class AccountController {
 
     @GetMapping("/{accountNo}")
     @Operation(summary = "Get account details by account number")
-    public ResponseEntity<AccountResponse> getAccountByNo(@PathVariable String accountNo) {
-        return ResponseEntity.ok(accountService.getAccountByNo(accountNo));
+    public ResponseEntity<AccountResponse> getAccountByNo(@PathVariable String accountNo, Principal principal) {
+        return ResponseEntity.ok(accountService.getAccountByNo(accountNo, principal.getName()));
     }
 }

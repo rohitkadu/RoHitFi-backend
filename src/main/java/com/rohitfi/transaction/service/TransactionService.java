@@ -15,6 +15,7 @@ import com.rohitfi.transaction.dto.TransferRequest;
 import com.rohitfi.transaction.entity.Transaction;
 import com.rohitfi.transaction.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
@@ -50,9 +52,15 @@ public class TransactionService {
             if (!senderAcc.getCustomerId().equals(customer.getId())) {
                 throw new RuntimeException("You are not authorized to transfer from this account");
             }
+            if (senderAcc.getStatus() != Account.AccountStatus.ACTIVE) {
+                throw new IllegalStateException("Transfers require an active source account");
+            }
 
             Account receiverAcc = accountRepository.findByAccountNo(request.getToAccountNo())
                     .orElseThrow(() -> new ResourceNotFoundException("Receiver account not found"));
+            if (receiverAcc.getStatus() != Account.AccountStatus.ACTIVE) {
+                throw new IllegalStateException("The destination account is not active");
+            }
 
             if (senderAcc.getId().equals(receiverAcc.getId())) {
                 throw new RuntimeException("Cannot transfer funds to the same account");
@@ -96,6 +104,8 @@ public class TransactionService {
             accountRepository.save(receiverAcc);
             Transaction savedDebit = transactionRepository.save(debitTxn);
             transactionRepository.save(creditTxn);
+            log.info("Fund transfer success refNo={} user={} from={} to={} amount={}",
+                    refNo, mobile, senderAcc.getAccountNo(), receiverAcc.getAccountNo(), request.getAmount());
 
             // 6. Log SUCCESS to MongoDB
             auditLogRepository.save(AuditLog.builder()
@@ -129,6 +139,8 @@ public class TransactionService {
             return mapToResponse(savedDebit);
 
         } catch (Exception e) {
+            log.warn("Fund transfer failed user={} from={} to={} amount={} reason={}",
+                    mobile, request.getFromAccountNo(), request.getToAccountNo(), request.getAmount(), e.getMessage());
             // 7. LOG FAILURE TO MONGODB
             auditLogRepository.save(AuditLog.builder()
                     .userId(user.getId())

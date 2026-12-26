@@ -13,7 +13,10 @@ import com.rohitfi.card.repository.CardRepository;
 import com.rohitfi.common.exception.ResourceNotFoundException;
 import com.rohitfi.customer.entity.Customer;
 import com.rohitfi.customer.repository.CustomerRepository;
+import com.rohitfi.kyc.document.KycDocument;
+import com.rohitfi.kyc.repository.KycRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +27,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Random;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CardService {
@@ -34,6 +38,7 @@ public class CardService {
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder; // Reusing BCrypt from Security config
+    private final KycRepository kycRepository;
 
     @Transactional
     public CardResponse issueCard(String mobile, CardIssueRequest request) {
@@ -41,11 +46,19 @@ public class CardService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Customer customer = customerRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+        KycDocument kyc = kycRepository.findByCustomerId(customer.getId())
+                .orElseThrow(() -> new IllegalStateException("KYC verification is required before issuing a card"));
+        if (kyc.getStatus() != KycDocument.KycStatus.VERIFIED) {
+            throw new IllegalStateException("Card issuance requires verified KYC");
+        }
         Account account = accountRepository.findById(request.getAccountId())
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
 
         if (!account.getCustomerId().equals(customer.getId())) {
             throw new RuntimeException("Account does not belong to you");
+        }
+        if (account.getStatus() != Account.AccountStatus.ACTIVE) {
+            throw new IllegalStateException("Cards can only be issued against an active account");
         }
 
         // Simulate generating a 16-digit card number (e.g., Visa starts with 4)
@@ -69,6 +82,7 @@ public class CardService {
         }
 
         Card saved = cardRepository.save(card);
+        log.info("Issued card id={} type={} last4={} user={}", saved.getId(), saved.getType(), last4, mobile);
 
         auditLogRepository.save(AuditLog.builder()
                 .userId(user.getId())
@@ -107,7 +121,9 @@ public class CardService {
             card.setStatus(Card.CardStatus.ACTIVE);
         }
 
-        return mapToResponse(cardRepository.save(card));
+        Card updated = cardRepository.save(card);
+        log.info("Toggled card id={} status={} user={}", updated.getId(), updated.getStatus(), mobile);
+        return mapToResponse(updated);
     }
 
     private CardResponse mapToResponse(Card card) {

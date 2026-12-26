@@ -1,8 +1,10 @@
 package com.rohitfi.transaction.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.constraints.Size;
 import com.rohitfi.auth.entity.User;
 import com.rohitfi.auth.repository.UserRepository;
+import com.rohitfi.common.exception.ResourceNotFoundException;
 import com.rohitfi.common.idempotency.IdempotencyKey;
 import com.rohitfi.common.idempotency.IdempotencyService;
 import com.rohitfi.transaction.dto.TransactionResponse;
@@ -17,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
 import java.util.List;
@@ -36,23 +40,33 @@ public class TransactionController {
 
     @PostMapping("/transfer")
     @Operation(summary = "Transfer money with Idempotency protection against double debiting")
+    @Transactional
     public ResponseEntity<?> transferFunds(
             @Parameter(description = "Client-generated unique UUID to prevent duplicate charges", required = false)
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody TransferRequest request,
             Principal principal) {
 
-        // 1. Check for cached response if header is provided
+        User user = userRepository.findByMobile(principal.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        // A replay is valid only for the same owner and endpoint.
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Optional<IdempotencyKey> existing = idempotencyService.getExistingKey(idempotencyKey);
             if (existing.isPresent()) {
+                IdempotencyKey cached = existing.get();
+                if (!cached.getUserId().equals(user.getId())
+                        || !"/api/transactions/transfer".equals(cached.getRequestPath())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency key has already been used");
+                }
                 try {
                     TransactionResponse cachedResponse = objectMapper.readValue(
-                            existing.get().getResponseBody(), 
+                            cached.getResponseBody(),
                             TransactionResponse.class
                     );
-                    return ResponseEntity.status(existing.get().getResponseStatus()).body(cachedResponse);
-                } catch (Exception ignored) {
+                    return ResponseEntity.status(cached.getResponseStatus()).body(cachedResponse);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+                    throw new IllegalStateException("Stored idempotent transfer response is invalid", exception);
                 }
             }
         }
@@ -62,11 +76,9 @@ public class TransactionController {
 
         // 3. Cache response against the Idempotency Key
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            User user = userRepository.findByMobile(principal.getName()).orElse(null);
-            Long userId = (user != null) ? user.getId() : 0L;
             idempotencyService.recordResponse(
                     idempotencyKey, 
-                    userId, 
+                    user.getId(),
                     "/api/transactions/transfer", 
                     response, 
                     HttpStatus.OK.value()

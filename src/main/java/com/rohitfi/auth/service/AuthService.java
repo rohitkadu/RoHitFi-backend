@@ -9,10 +9,12 @@ import com.rohitfi.common.util.JwtUtil;
 import com.rohitfi.notification.service.EmailService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -39,6 +41,7 @@ public class AuthService {
                 .build();
 
         User saved = userRepository.save(user);
+        log.info("Registered new user id={} mobile={} role={}", saved.getId(), saved.getMobile(), saved.getRole());
 
         String token = jwtUtil.generateToken(
                 saved.getMobile(),
@@ -67,6 +70,7 @@ public class AuthService {
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            log.warn("Failed login attempt for mobile={}", request.getMobile());
             throw new RuntimeException("Invalid mobile or password");
         }
 
@@ -75,6 +79,7 @@ public class AuthService {
                 user.getRole().name(),
                 user.getId()
         );
+        log.info("User logged in mobile={} role={}", user.getMobile(), user.getRole());
 
         // ❌ OLD WAY (Hardcoded for testing)
         // emailService.sendWelcomeEmail("rohitkadufreelance@gmail.com", user.getMobile());
