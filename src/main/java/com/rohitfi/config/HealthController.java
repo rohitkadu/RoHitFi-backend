@@ -19,4 +19,9 @@ public class HealthController {
                 "service", "RoHitFi Backend"
         );
     }
+
+    @GetMapping(value = "/ping", produces = "text/plain")
+    public String ping() {
+        return "RoHitFi backend is awake.";
+    }
 }

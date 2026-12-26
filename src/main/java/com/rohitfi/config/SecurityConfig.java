@@ -51,6 +51,7 @@ public class SecurityConfig {
                     "/",
                     "/api/auth/**",
                     "/api/health",
+                    "/ping",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
                     "/v3/api-docs/**",
