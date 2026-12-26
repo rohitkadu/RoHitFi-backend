@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.Optional;
 
 @Service
@@ -14,7 +15,7 @@ public class IdempotencyService {
     private final IdempotencyKeyRepository idempotencyRepository;
     private final ObjectMapper objectMapper;
 
-    public Optional getExistingKey(String key) {
+    public Optional<IdempotencyKey> getExistingKey(String key) {
         if (key == null || key.isBlank()) {
             return Optional.empty();
         }
@@ -26,18 +27,19 @@ public class IdempotencyService {
         if (key == null || key.isBlank()) {
             return;
         }
+        final String serialized;
         try {
-            String serialized = objectMapper.writeValueAsString(responseBody);
-            IdempotencyKey record = IdempotencyKey.builder()
-                    .key(key)
-                    .userId(userId)
-                    .requestPath(requestPath)
-                    .responseBody(serialized)
-                    .responseStatus(status)
-                    .build();
-            idempotencyRepository.save(record);
-        } catch (Exception ignored) {
-            // If recording fails, prevent blocking the core transaction
+            serialized = objectMapper.writeValueAsString(responseBody);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Unable to serialize idempotent response", exception);
         }
+        IdempotencyKey record = IdempotencyKey.builder()
+                .key(key)
+                .userId(userId)
+                .requestPath(requestPath)
+                .responseBody(serialized)
+                .responseStatus(status)
+                .build();
+        idempotencyRepository.save(record);
     }
 }

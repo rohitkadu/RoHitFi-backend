@@ -18,10 +18,10 @@ public class RateLimitingService {
     }
 
     private Bucket newBucket(String ip) {
-        // MODERN BUCKET4J SYNTAX: 5 requests per minute
+        // A normal dashboard load makes several concurrent API requests.
         Bandwidth limit = Bandwidth.builder()
-                .capacity(5)
-                .refillIntervally(5, Duration.ofMinutes(1))
+            .capacity(120)
+            .refillIntervally(120, Duration.ofMinutes(1))
                 .build();
                 
         return Bucket.builder()

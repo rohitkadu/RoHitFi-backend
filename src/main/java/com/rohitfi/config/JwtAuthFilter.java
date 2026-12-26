@@ -9,6 +9,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -17,6 +19,7 @@ import java.util.List;
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(JwtAuthFilter.class);
     private final JwtUtil jwtUtil;
 
     public JwtAuthFilter(JwtUtil jwtUtil) {
@@ -38,18 +41,24 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String token = authHeader.substring(7);
 
-        if (jwtUtil.isTokenValid(token)) {
-            String mobile = jwtUtil.extractMobile(token);
-            String role   = jwtUtil.extractRole(token);
-
-            var authToken = new UsernamePasswordAuthenticationToken(
-                    mobile,
-                    null,
-                    List.of(new SimpleGrantedAuthority(role))
-            );
-
-            SecurityContextHolder.getContext().setAuthentication(authToken);
+        if (!jwtUtil.isTokenValid(token)) {
+            LOGGER.warn("Rejecting invalid bearer token for {} {}", request.getMethod(), request.getRequestURI());
+            SecurityContextHolder.clearContext();
+            response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
         }
+
+        String mobile = jwtUtil.extractMobile(token);
+        String role = jwtUtil.extractRole(token);
+
+        var authToken = new UsernamePasswordAuthenticationToken(
+            mobile,
+            null,
+            List.of(new SimpleGrantedAuthority(role))
+        );
+
+        SecurityContextHolder.getContext().setAuthentication(authToken);
 
         filterChain.doFilter(request, response);
     }
