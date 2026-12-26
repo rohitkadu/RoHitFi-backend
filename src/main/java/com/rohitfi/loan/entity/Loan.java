@@ -45,6 +45,9 @@ public class Loan {
     private BigDecimal emiAmount;
 
     private Long approvedByManagerId;
+    private Long disbursedByManagerId;
+    @Column(length = 500)
+    private String reviewRemark;
     private LocalDateTime disbursedAt;
 
     @CreationTimestamp
@@ -53,6 +56,9 @@ public class Loan {
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+
+    @Version
+    private Long version;
 
     public enum LoanType { PERSONAL, HOME, VEHICLE, EDUCATION }
     public enum LoanStatus { PENDING, APPROVED, REJECTED, DISBURSED, CLOSED }

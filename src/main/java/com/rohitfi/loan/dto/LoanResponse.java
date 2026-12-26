@@ -11,11 +11,17 @@ import java.time.LocalDateTime;
 @Builder
 public class LoanResponse {
     private Long id;
+    private Long customerId;
+    private String customerName;
+    private Long destinationAccountId;
     private LoanType type;
     private BigDecimal amount;
     private Integer tenureMonths;
     private BigDecimal interestRate;
     private BigDecimal emiAmount;
     private LoanStatus status;
+    private String reviewRemark;
+    private Long approvedByManagerId;
+    private Long disbursedByManagerId;
     private LocalDateTime createdAt;
 }

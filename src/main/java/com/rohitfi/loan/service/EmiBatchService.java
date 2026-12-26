@@ -6,6 +6,7 @@ import com.rohitfi.audit.document.AuditLog;
 import com.rohitfi.audit.repository.AuditLogRepository;
 import com.rohitfi.loan.entity.Loan;
 import com.rohitfi.loan.entity.LoanEmi;
+import com.rohitfi.loan.dto.EmiBatchResult;
 import com.rohitfi.loan.repository.LoanEmiRepository;
 import com.rohitfi.loan.repository.LoanRepository;
 import com.rohitfi.transaction.entity.Transaction;
@@ -14,7 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,51 +33,71 @@ public class EmiBatchService {
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final AuditLogRepository auditLogRepository;
+    private final PlatformTransactionManager transactionManager;
 
-    // Cron expression: Runs at 1:00 AM every day.
     @Scheduled(cron = "0 0 1 * * *")
-    @Transactional
-    public void processDailyEmis() {
+    public void processScheduledEmis() {
+        processDueEmis(0L);
+    }
+
+    public EmiBatchResult processDueEmis(Long triggeredByUserId) {
         log.info("Starting Daily EMI Batch Processing...");
 
         LocalDate today = LocalDate.now();
-        
-        // THE FIX IS HERE: Added <LoanEmi> to the List
-        List<LoanEmi> dueEmis = loanEmiRepository.findByStatusAndDueDateLessThanEqual(LoanEmi.EmiStatus.PENDING, today);
+        List<LoanEmi> dueEmis = loanEmiRepository.findByStatusInAndDueDateLessThanEqual(
+                List.of(LoanEmi.EmiStatus.PENDING, LoanEmi.EmiStatus.LATE), today);
 
         if (dueEmis.isEmpty()) {
             log.info("No pending EMIs due for today.");
-            return;
         }
 
         int successCount = 0;
         int failureCount = 0;
+        int skippedCount = 0;
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
 
         for (LoanEmi emi : dueEmis) {
             try {
-                processSingleEmi(emi);
-                successCount++;
+                Boolean paid = transactionTemplate.execute(status -> processSingleEmi(emi.getId()));
+                if (Boolean.TRUE.equals(paid)) {
+                    successCount++;
+                } else if (Boolean.FALSE.equals(paid)) {
+                    failureCount++;
+                } else {
+                    skippedCount++;
+                }
             } catch (Exception e) {
-                log.error("Failed to process EMI ID: " + emi.getId() + " - Reason: " + e.getMessage());
+                log.error("Failed to process EMI ID {}", emi.getId(), e);
                 failureCount++;
             }
         }
 
         log.info("Batch Processing Complete. Success: {}, Failed: {}", successCount, failureCount);
-        
-        // Log the batch summary to MongoDB
+        EmiBatchResult result = EmiBatchResult.builder()
+                .processingDate(today)
+                .dueCount(dueEmis.size())
+                .paidCount(successCount)
+                .failedCount(failureCount)
+                .skippedCount(skippedCount)
+                .build();
         auditLogRepository.save(AuditLog.builder()
-                .userId(0L) // 0L represents the SYSTEM
+                .userId(triggeredByUserId == null ? 0L : triggeredByUserId)
                 .action("BATCH_EMI_PROCESSING")
                 .entity("SYSTEM")
-                .description("Processed " + dueEmis.size() + " EMIs. Success: " + successCount + ", Failed: " + failureCount)
+                .description("Processed " + dueEmis.size() + " due EMIs. Paid: " + successCount
+                        + ", failed: " + failureCount + ", skipped: " + skippedCount)
                 .timestamp(LocalDateTime.now())
                 .build());
+        return result;
     }
 
-    // Process each EMI in its own transaction so one failure doesn't rollback the others
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
-    public void processSingleEmi(LoanEmi emi) {
+    private Boolean processSingleEmi(Long emiId) {
+        LoanEmi emi = loanEmiRepository.findByIdForUpdate(emiId)
+                .orElseThrow(() -> new IllegalStateException("EMI no longer exists: " + emiId));
+        if ((emi.getStatus() != LoanEmi.EmiStatus.PENDING && emi.getStatus() != LoanEmi.EmiStatus.LATE)
+                || emi.getDueDate().isAfter(LocalDate.now())) {
+            return null;
+        }
         Loan loan = loanRepository.findById(emi.getLoanId())
                 .orElseThrow(() -> new RuntimeException("Loan not found"));
         Account account = accountRepository.findById(loan.getDestinationAccountId())
@@ -96,18 +118,18 @@ public class EmiBatchService {
                     .accountId(account.getId())
                     .refNo(refNo)
                     .type(Transaction.TxnType.DEBIT)
-                    .mode(Transaction.TxnMode.FUND_TRANSFER)
+                    .mode(Transaction.TxnMode.EMI_REPAYMENT)
                     .amount(emi.getEmiAmount())
                     .balanceAfter(account.getBalance())
                     .description("Auto-deduction for Loan EMI #" + emi.getEmiNo())
                     .status(Transaction.TxnStatus.SUCCESS)
                     .build();
             transactionRepository.save(debitTxn);
+            return true;
         } else {
-            // Failure: Insufficient Funds -> Mark as LATE
             emi.setStatus(LoanEmi.EmiStatus.LATE);
             loanEmiRepository.save(emi);
-            throw new RuntimeException("Insufficient funds for Account ID: " + account.getId());
+            return false;
         }
     }
 }

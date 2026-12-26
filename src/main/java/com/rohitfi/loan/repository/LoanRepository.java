@@ -9,6 +9,7 @@ import java.util.List;
 public interface LoanRepository extends JpaRepository<Loan, Long> {
     List<Loan> findByCustomerId(Long customerId);
     List<Loan> findByStatus(Loan.LoanStatus status);
+    List<Loan> findByStatusIn(List<Loan.LoanStatus> statuses);
     
     long countByStatus(com.rohitfi.loan.entity.Loan.LoanStatus status);
 

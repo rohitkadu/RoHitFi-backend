@@ -2,6 +2,7 @@ package com.rohitfi.loan.controller;
 
 import com.rohitfi.loan.dto.LoanApplyRequest;
 import com.rohitfi.loan.dto.LoanResponse;
+import com.rohitfi.loan.dto.LoanEmiResponse;
 import com.rohitfi.loan.service.LoanService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,5 +50,13 @@ public class LoanController {
         }
         
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{loanId}/schedule")
+    @Operation(summary = "View the EMI schedule for one of your loans")
+    public ResponseEntity<List<LoanEmiResponse>> getMyEmiSchedule(
+            @PathVariable Long loanId,
+            Principal principal) {
+        return ResponseEntity.ok(loanService.getMyEmiSchedule(principal.getName(), loanId));
     }
 }

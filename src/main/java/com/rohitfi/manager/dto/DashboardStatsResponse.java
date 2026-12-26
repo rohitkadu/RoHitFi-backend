@@ -10,6 +10,8 @@ public class DashboardStatsResponse {
     // Operational Metrics
     private long pendingKycRequests;
     private long pendingLoanApplications;
+    private long pendingEmiInstallments;
+    private long lateEmiInstallments;
     
     // Financial Metrics
     private long totalActiveAccounts;
