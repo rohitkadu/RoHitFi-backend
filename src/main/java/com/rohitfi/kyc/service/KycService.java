@@ -11,6 +11,7 @@ import com.rohitfi.kyc.document.KycDocument;
 import com.rohitfi.kyc.dto.KycResponse;
 import com.rohitfi.kyc.dto.KycSubmitRequest;
 import com.rohitfi.kyc.repository.KycRepository;
+import com.rohitfi.notification.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class KycService {
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
+    private final EmailService emailService;
 
     public KycResponse submitKyc(String mobile, KycSubmitRequest request) {
         User user = userRepository.findByMobile(mobile)
@@ -105,6 +107,10 @@ public class KycService {
                 .timestamp(LocalDateTime.now())
                 .build());
         log.info("KYC updated id={} status={} managerId={}", saved.getId(), saved.getStatus(), managerId);
+        customerRepository.findById(saved.getCustomerId())
+                .flatMap(customer -> userRepository.findById(customer.getUserId()))
+                .ifPresent(user -> emailService.sendKycDecisionEmail(
+                        user.getEmail(), saved.getStatus().name(), saved.getManagerRemark()));
         return mapToResponse(saved);
     }
 

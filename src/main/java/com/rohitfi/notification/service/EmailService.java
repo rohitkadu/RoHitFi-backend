@@ -22,10 +22,10 @@ public class EmailService {
 
     private final RestClient restClient;
 
-    @Value("${BREVO_API_KEY:}")
+    @Value("${brevo.api-key:}")
     private String apiKey;
 
-    @Value("${BREVO_SENDER_EMAIL:rohitkadufreelance@gmail.com}")
+    @Value("${brevo.sender-email:rohitkadufreelance@gmail.com}")
     private String senderEmail;
 
     public EmailService() {
@@ -39,8 +39,12 @@ public class EmailService {
      * Includes explicit status checking and robust error extraction.
      */
     private void sendViaBrevoApi(String toEmail, String subject, String htmlContent) {
+        if (toEmail == null || toEmail.isBlank()) {
+            log.warn("Skipping email dispatch because recipient email is missing");
+            return;
+        }
         if (apiKey == null || apiKey.isBlank()) {
-            log.warn("BREVO_API_KEY is not set. Skipping email dispatch to {}", toEmail);
+            log.warn("brevo.api-key is not configured. Skipping email dispatch");
             return;
         }
 
@@ -61,19 +65,16 @@ public class EmailService {
                     .toBodilessEntity();
 
             if (response.getStatusCode().is2xxSuccessful()) {
-                log.info("✅ SUCCESS: Email dispatched to {} | Status: {}", toEmail, response.getStatusCode());
+                log.info("Email accepted by Brevo | Status: {}", response.getStatusCode());
             } else {
-                log.warn("⚠️ WARNING: Brevo API returned unexpected status {} for email to {}", response.getStatusCode(), toEmail);
+                log.warn("Brevo API returned unexpected email status {}", response.getStatusCode());
             }
 
         } catch (RestClientResponseException e) {
-            // This specifically catches HTTP 4xx and 5xx errors from Brevo (e.g., Bad API Key, Unverified Sender)
-            log.error("❌ CRITICAL EMAIL FAILURE: Brevo API rejected the email to {}.", toEmail);
-            log.error("   ↳ HTTP Status: {}", e.getRawStatusCode());
-            log.error("   ↳ Response Body: {}", e.getResponseBodyAsString());
+            log.error("Brevo rejected email request | HTTP status={} response={}",
+                    e.getRawStatusCode(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            // Catches general network timeouts or Java errors
-            log.error("❌ NETWORK ERROR: Failed to reach Brevo REST API for {}. Error: {}", toEmail, e.getMessage(), e);
+            log.error("Failed to reach Brevo email API: {}", e.getMessage(), e);
         }
     }
 
@@ -82,7 +83,6 @@ public class EmailService {
        ------------------------- */
 
     private String wrapInBaseTemplate(String title, String preheader, String bodyHtml) {
-        // Modern, mobile-friendly wrapper with improved spacing and a refined logo block
         return "<!doctype html>"
                 + "<html lang='en'>"
                 + "<head>"
@@ -90,29 +90,18 @@ public class EmailService {
                 + "<meta name='viewport' content='width=device-width, initial-scale=1'/>"
                 + "<title>" + escapeHtml(title) + "</title>"
                 + "</head>"
-                + "<body style='margin:0; padding:28px; background:#f6f8fb; font-family: \"Inter\", \"Segoe UI\", Roboto, Arial, sans-serif;'>"
-                + "<div style='max-width:720px; margin:0 auto;'>"
-                + "  <div style='display:flex; align-items:center; gap:16px; margin-bottom:18px;'>"
-                + "    <div style='width:64px; height:64px; border-radius:14px; display:flex; align-items:center; justify-content:center; "
-                + "                background:linear-gradient(135deg,#7c3aed,#06b6d4); color:white; font-weight:800; font-size:20px; box-shadow:0 8px 24px rgba(12,18,40,0.12);'>"
-                + "      RF"
-                + "    </div>"
-                + "    <div style='line-height:1.05;'>"
-                + "      <div style='font-size:18px; color:#0f172a; font-weight:800; margin-bottom:4px;'>" + escapeHtml(title) + "</div>"
-                + "      <div style='font-size:13px; color:#6b7280;'>" + escapeHtml(preheader) + "</div>"
-                + "    </div>"
-                + "  </div>"
-
-                + "  <div style='background:linear-gradient(180deg,#ffffff,#fbfdff); border-radius:14px; padding:20px; box-shadow:0 10px 30px rgba(2,6,23,0.06); border:1px solid rgba(15,23,42,0.03);'>"
-                + bodyHtml
-                + "  </div>"
-
-                + "  <div style='margin-top:14px; font-size:13px; color:#6b7280;'>"
-                + "    If you didn't expect this email, please ignore it or contact support at <a href='mailto:support@rohitfi.com' style='color:#7c3aed; text-decoration:none;'>support@rohitfi.com</a>."
-                + "  </div>"
-
-                + "  <div style='text-align:center; margin-top:18px; color:#9ca3af; font-size:12px;'>© " + LocalDateTime.now().getYear() + " RoHitFi Digital Banking & Finance</div>"
-                + "</div>"
+                + "<body style='margin:0;padding:24px 12px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;'>"
+                + "<div style='display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;'>" + escapeHtml(preheader) + "</div>"
+                + "<table role='presentation' cellpadding='0' cellspacing='0' width='100%' style='max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;'>"
+                + "<tr><td style='padding:22px 26px;background:#0f172a;color:#ffffff;'>"
+                + "<div style='font-size:20px;font-weight:700;letter-spacing:.2px;'>RoHitFi</div>"
+                + "<div style='margin-top:5px;font-size:13px;color:#cbd5e1;'>" + escapeHtml(title) + "</div>"
+                + "</td></tr>"
+                + "<tr><td style='padding:26px;line-height:1.6;font-size:14px;color:#334155;'>" + bodyHtml + "</td></tr>"
+                + "<tr><td style='padding:16px 26px;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px;line-height:1.5;'>"
+                + "This is an account notification from RoHitFi. If you did not expect it, contact customer support."
+                + "<div style='margin-top:8px;color:#94a3b8;'>© " + LocalDateTime.now().getYear() + " RoHitFi</div>"
+                + "</td></tr></table>"
                 + "</body>"
                 + "</html>";
     }
@@ -130,29 +119,42 @@ public class EmailService {
 
     @Async
     public void sendWelcomeEmail(String toEmail, String mobile) {
-        String subject = "🎉 Welcome to RoHitFi Digital Banking & Finance!";
-        String preheader = "Your account is ready — let's get you started.";
+        String subject = "Welcome to RoHitFi";
+        String preheader = "Your RoHitFi profile has been created.";
         String body = ""
-                + "<div style='padding:18px; border-radius:12px; background:linear-gradient(180deg,#ffffff,#fbfdff);'>"
-                + "  <h1 style='margin:0; font-size:20px; color:#0f172a;'>👋 Hey there!</h1>"
-                + "  <p style='color:#374151; font-size:14px; margin-top:10px;'>Welcome to <strong>RoHitFi</strong>. Your account linked to <strong>" + escapeHtml(mobile) + "</strong> is now active.</p>"
-
-                + "  <div style='margin-top:16px; padding:14px; border-radius:12px; background:linear-gradient(90deg,#f8fafc,#f3f7fb); display:flex; gap:12px; align-items:center;'>"
-                + "    <div style='width:52px; height:52px; border-radius:10px; background:#eef2ff; display:flex; align-items:center; justify-content:center; color:#4f46e5; font-size:20px;'>🔒</div>"
-                + "    <div style='font-size:13px; color:#374151;'>Security note: Your session tokens (JWT) are valid for 24 hours. Never share your credentials.</div>"
-                + "  </div>"
-
-                + "  <div style='margin-top:18px;'>"
-                + "    <a href='https://rohitfi-backend.onrender.com/login' style='display:inline-block; padding:12px 18px; border-radius:10px; "
-                + "       background:linear-gradient(90deg,#7c3aed,#06b6d4); color:white; text-decoration:none; font-weight:700; box-shadow:0 8px 20px rgba(12,18,40,0.12);'>"
-                + "      Get started"
-                + "    </a>"
-                + "  </div>"
-
-                + "  <p style='margin-top:16px; color:#6b7280; font-size:13px;'>Cheers,<br/><strong>RoHitFi Security Team</strong></p>"
-                + "</div>";
+                + "<h1 style='margin:0 0 12px;color:#0f172a;font-size:22px;'>Welcome to RoHitFi</h1>"
+                + "<p style='margin:0 0 12px;'>Your profile linked to mobile number <strong>" + escapeHtml(mobile) + "</strong> has been created.</p>"
+                + "<p style='margin:0;'>For your security, never share your password or one-time verification codes.</p>";
 
         sendViaBrevoApi(toEmail, subject, wrapInBaseTemplate(subject, preheader, body));
+    }
+
+    @Async
+    public void sendKycDecisionEmail(String toEmail, String status, String remark) {
+        boolean approved = "VERIFIED".equalsIgnoreCase(status);
+        String subject = approved ? "Identity verification complete" : "Update on your identity verification";
+        String body = "<h1 style='margin:0 0 12px;color:#0f172a;font-size:21px;'>"
+                + (approved ? "Identity verified" : "Verification needs attention") + "</h1>"
+                + "<p style='margin:0 0 12px;'>Your identity verification request was <strong>"
+                + (approved ? "approved" : "not approved") + "</strong>.</p>"
+                + (remark == null || remark.isBlank() ? "" : "<p style='margin:0;'>Review note: <strong>"
+                + escapeHtml(remark) + "</strong></p>");
+        sendViaBrevoApi(toEmail, subject, wrapInBaseTemplate(subject, "There is an update to your identity verification.", body));
+    }
+
+    @Async
+    public void sendLoanDecisionEmail(String toEmail, String loanType, BigDecimal amount, String status, String remark) {
+        boolean approved = "APPROVED".equalsIgnoreCase(status);
+        String subject = approved ? "Loan application approved" : "Update on your loan application";
+        String body = "<h1 style='margin:0 0 12px;color:#0f172a;font-size:21px;'>"
+                + (approved ? "Loan approved" : "Loan application update") + "</h1>"
+                + "<p style='margin:0 0 12px;'>Your <strong>" + escapeHtml(loanType)
+                + "</strong> loan application for <strong>₹" + escapeHtml(String.valueOf(amount))
+                + "</strong> was " + (approved ? "approved" : "declined") + ".</p>"
+                + (remark == null || remark.isBlank() ? "" : "<p style='margin:0;'>Review note: <strong>"
+                + escapeHtml(remark) + "</strong></p>")
+                + (approved ? "<p style='margin:12px 0 0;'>The funds will be credited after disbursement.</p>" : "");
+        sendViaBrevoApi(toEmail, subject, wrapInBaseTemplate(subject, "There is an update to your loan application.", body));
     }
 
     @Async

@@ -162,6 +162,7 @@ public class LoanService {
                 .description("Approved loan ID " + loan.getId())
                 .timestamp(LocalDateTime.now())
                 .build());
+        notifyCustomerLoanDecision(loan, "APPROVED", null);
         return mapToResponse(saved);
     }
 
@@ -185,6 +186,7 @@ public class LoanService {
                 .description("Rejected loan ID " + loan.getId() + ": " + remark)
                 .timestamp(LocalDateTime.now())
                 .build());
+        notifyCustomerLoanDecision(loan, "REJECTED", remark);
         return mapToResponse(saved);
     }
 
@@ -268,6 +270,13 @@ public class LoanService {
         }
 	        
         return mapToResponse(loan);
+    }
+
+    private void notifyCustomerLoanDecision(Loan loan, String status, String remark) {
+        customerRepository.findById(loan.getCustomerId())
+                .flatMap(customer -> userRepository.findById(customer.getUserId()))
+                .ifPresent(user -> emailService.sendLoanDecisionEmail(
+                        user.getEmail(), loan.getType().name(), loan.getAmount(), status, remark));
     }
 
     // ---------- HELPER FUNCTIONS ----------

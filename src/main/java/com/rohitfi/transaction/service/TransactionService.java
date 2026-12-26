@@ -116,18 +116,6 @@ public class TransactionService {
                     .timestamp(LocalDateTime.now())
                     .build());
 
-            // ❌ OLD WAY
-            /*
-            emailService.sendTransactionReceipt(
-                    "rohitkadufreelance@gmail.com", 
-                    refNo, 
-                    request.getAmount(), 
-                    "DEBIT", 
-                    senderAcc.getBalance()
-            );
-            */
-
-            // ✅ NEW WAY (Sends receipt to the user making the transfer)
             emailService.sendTransactionReceipt(
                     user.getEmail(), 
                     refNo, 

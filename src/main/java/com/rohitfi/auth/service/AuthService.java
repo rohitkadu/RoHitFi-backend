@@ -49,8 +49,7 @@ public class AuthService {
                 saved.getId()
         );
 
-        // Correctly placed inside the method
-        emailService.sendWelcomeEmail("rohitkadufreelance@gmail.com", user.getMobile());
+        emailService.sendWelcomeEmail(saved.getEmail(), saved.getMobile());
         
         return AuthResponse.builder()
                 .token(token)
@@ -81,12 +80,6 @@ public class AuthService {
         );
         log.info("User logged in mobile={} role={}", user.getMobile(), user.getRole());
 
-        // ❌ OLD WAY (Hardcoded for testing)
-        // emailService.sendWelcomeEmail("rohitkadufreelance@gmail.com", user.getMobile());
-
-        // ✅ NEW WAY (Sends to the actual registered user)
-        emailService.sendWelcomeEmail(user.getEmail(), user.getMobile());
-        
         return AuthResponse.builder()
                 .token(token)
                 .role(user.getRole().name())
